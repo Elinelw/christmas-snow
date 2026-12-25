@@ -562,7 +562,7 @@ const Ground = (() => {
   let h = null, lump = null, maxH = 0;
   let balls = [];            // 地上的雪球 { x, r }
   let men = [];              // 堆好的雪人 { x, rs:[底,中,头] }
-  let rolling = null;        // 正在推的雪球 { x, r, lastX }
+  let drag = null;           // 正在拖拽：{type:'roll'|'ball'|'man', ...}
 
   function resize(){
     const r = cv.getBoundingClientRect();
@@ -608,7 +608,7 @@ const Ground = (() => {
       const k = W / oldW;
       for(const b of balls) b.x *= k;
       for(const m of men) m.x *= k;
-      if(rolling) { rolling.x *= k; rolling.lastX *= k; }
+      if(drag) { drag.x *= k; if(drag.lastX !== undefined) drag.lastX *= k; }
     }
   }
   function heightAt(x){
@@ -704,37 +704,69 @@ const Ground = (() => {
       }
     }
   }
+  function manHeight(m){
+    let hgt = 0;
+    for(const r of m.rs) hgt += r * 1.92;
+    return hgt;
+  }
   function drawBalls(){
     for(const b of balls) drawBallAt(b.x, b.r);
     for(const m of men) drawMan(m);
-    if(rolling) drawBallAt(rolling.x, rolling.r);
-  }
-
-  function startRoll(x){
-    if(!h) return;
-    x = Math.max(0, Math.min(W - 1, x));
-    // 先看有没有现成的雪球：按在雪球上 = 直接拖它
-    for(let i=balls.length-1;i>=0;i--){
-      const b = balls[i];
-      if(Math.abs(b.x - x) < Math.max(b.r * 1.5, 22)){
-        rolling = { x: b.x, r: b.r, lastX: b.x, picked: true, dist: 0 };
-        balls.splice(i, 1);
-        return;
+    if(drag){
+      if(drag.type === 'roll') drawBallAt(drag.x, drag.r);
+      else if(drag.type === 'ball'){
+        // 拿在手里的球：不画地面阴影，画在手指位置
+        c.beginPath();
+        c.ellipse(drag.x, surfaceY(drag.x) + 1, drag.r * 0.85, drag.r * 0.2, 0, 0, 6.2832);
+        c.fillStyle = 'rgba(120,150,190,.16)';
+        c.fill();
+        drawBall(drag.x, drag.y, drag.r);
       }
     }
-    // 地上有雪才滚得起来
-    if(heightAt(x) < 3) return;
-    rolling = { x, r: 11, lastX: x, picked: false, dist: 0 };
   }
+
+  /* ===== 拖动系统 ===== */
+  function startDrag(x, gy){
+    if(!h) return false;
+    x = Math.max(0, Math.min(W - 1, x));
+    gy = Math.max(0, Math.min(GH, gy));
+
+    // 1) 点在雪人上：拖走整只雪人
+    for(let i=men.length-1;i>=0;i--){
+      const m = men[i];
+      const base = surfaceY(m.x), top = base - manHeight(m);
+      if(Math.abs(x - m.x) <= m.rs[0] && gy >= top - 4 && gy <= base + 10){
+        drag = { type:'man', man:m, ox: x - m.x };
+        return true;
+      }
+    }
+    // 2) 点在地上，且在某个雪球附近：拿起来
+    for(let i=balls.length-1;i>=0;i--){
+      const b = balls[i];
+      const cy = surfaceY(b.x) - b.r;
+      if(Math.hypot(x - b.x, gy - cy) <= Math.max(b.r * 1.5, 22)){
+        balls.splice(i, 1);
+        drag = { type:'ball', x:b.x, y:cy, r:b.r, ox: x - b.x, oy: gy - cy };
+        return true;
+      }
+    }
+    // 3) 雪地上按住：滚新球
+    if(heightAt(x) >= 3 && gy >= surfaceY(x) - 6){
+      drag = { type:'roll', x, r:11, lastX:x, dist:0 };
+      return true;
+    }
+    return false;
+  }
+
   /* 滚着的球碰到别的球/雪人 → 直接合成 */
-  function tryMerge(){
-    if(!rolling) return;
-    const b = { x: rolling.x, r: rolling.r };
+  function tryMergeRolling(){
+    if(!drag || drag.type !== 'roll') return;
+    const b = { x: drag.x, r: drag.r };
     for(const m of men){
       if(m.rs.length < 3 && Math.abs(m.x - b.x) < b.r * 1.7){
         m.x = (m.x + b.x) / 2;
         m.rs.push(b.r);
-        rolling = null;
+        drag = null;
         return;
       }
     }
@@ -745,40 +777,80 @@ const Ground = (() => {
         const big = o.r >= b.r ? o : b;
         const small = o.r >= b.r ? b : o;
         men.push({ x: (o.x + b.x) / 2, rs: [big.r, Math.min(small.r, big.r * 0.8)] });
-        rolling = null;
+        drag = null;
         return;
       }
     }
   }
-  function moveRoll(x){
-    if(!rolling) return;
-    x = Math.max(0, Math.min(W - 1, x));
-    const dx = x - rolling.lastX;
-    rolling.x = x;
-    rolling.lastX = x;
-    rolling.dist += Math.abs(dx);
-    if(rolling.picked){
-      // 拖着现成的雪球：基本只移动，不长大
-      if(Math.abs(dx) > 0.5) dig(x, rolling.r * 0.5, 0.6);
-    } else {
-      // 滚新球：滚得越远球越大，一边滚一边把地上的雪带走
-      rolling.r = Math.min(30, rolling.r + Math.abs(dx) * 0.045);
-      dig(x, rolling.r * 0.7, Math.min(3.2, Math.abs(dx) * 0.35 + 0.25));
+  /* 手里拿的球：拖到另一个球/雪人上面 → 自动合成 */
+  function tryMergeHeld(){
+    if(!drag || drag.type !== 'ball') return;
+    const d = drag;
+    // 放到已有雪人顶上（最多三层）
+    for(const m of men){
+      if(m.rs.length >= 3) continue;
+      const topY = surfaceY(m.x) - manHeight(m);
+      if(Math.abs(d.x - m.x) < m.rs[0] * 1.1 && d.y < topY + 6){
+        m.x = (m.x + d.x) / 2;
+        m.rs.push(Math.min(d.r, m.rs[0] * 0.8));
+        drag = null;
+        return;
+      }
     }
-    tryMerge();
+    // 放到另一个雪球上面：两球合成雪人
+    for(let i=balls.length-1;i>=0;i--){
+      const o = balls[i];
+      const ocy = surfaceY(o.x) - o.r;
+      const dx = Math.abs(d.x - o.x);
+      if(dx < (d.r + o.r) * 0.8 && d.y < ocy - o.r * 0.25){
+        balls.splice(i, 1);
+        men.push({ x: o.x, rs: [o.r, Math.min(d.r, o.r * 0.85)] });
+        drag = null;
+        return;
+      }
+    }
   }
-  function endRoll(){
-    if(!rolling) return;
-    tryMerge();
-    if(!rolling) return;
-    // 只是点了一下（没拖动）→ 不生成球，只在原地留个小坑
-    if(rolling.dist < 3 && !rolling.picked){
-      dig(rolling.x, 10, 4);
-      rolling = null;
+  function moveDrag(x, gy){
+    if(!drag) return;
+    x = Math.max(0, Math.min(W - 1, x));
+    gy = Math.max(0, Math.min(GH, gy));
+
+    if(drag.type === 'man'){
+      drag.man.x = Math.max(drag.man.rs[0], Math.min(W - drag.man.rs[0], x - drag.ox));
       return;
     }
-    balls.push({ x: rolling.x, r: rolling.r });
-    rolling = null;
+    if(drag.type === 'ball'){
+      drag.x = Math.max(drag.r, Math.min(W - drag.r, x - drag.ox));
+      drag.y = gy - drag.oy;
+      tryMergeHeld();
+      return;
+    }
+    // 滚球：x 方向，滚得越远球越大，带走地上的雪
+    const dx = x - drag.lastX;
+    drag.x = x;
+    drag.lastX = x;
+    drag.dist += Math.abs(dx);
+    drag.r = Math.min(30, drag.r + Math.abs(dx) * 0.045);
+    dig(x, drag.r * 0.7, Math.min(3.2, Math.abs(dx) * 0.35 + 0.25));
+    tryMergeRolling();
+  }
+  function endDrag(){
+    if(!drag) return;
+    if(drag.type === 'man'){ drag = null; return; }
+    if(drag.type === 'ball'){
+      // 松手：落回地面（若刚才已经合成，drag 会是 null，不会走到这）
+      balls.push({ x: drag.x, r: drag.r });
+      drag = null;
+      return;
+    }
+    // roll
+    if(drag.dist < 3){
+      dig(drag.x, 10, 4);
+      drag = null;
+      return;
+    }
+    balls.push({ x: drag.x, r: drag.r });
+    drag = null;
   }
 
   function preset(frac){
@@ -840,7 +912,7 @@ const Ground = (() => {
     render();
   }
   return { resize, heightAt, add, dig, preset, step,
-           startRoll, moveRoll, endRoll,
+           startDrag, moveDrag, endDrag,
            get W(){ return W; }, get H(){ return GH; } };
 })();
 
@@ -883,23 +955,7 @@ const FX = (() => {
     g.fillStyle = rg; g.fillRect(0, 0, s, s);
   })();
 
-  /* 大一点的雪片用六角星，比圆点更像雪 */
-  const star = document.createElement('canvas');
-  (function(){
-    const s = 64; star.width = star.height = s;
-    const g = star.getContext('2d');
-    g.translate(s/2, s/2);
-    g.strokeStyle = 'rgba(255,255,255,.95)';
-    g.lineWidth = 2.2; g.lineCap = 'round';
-    for(let i=0;i<3;i++){
-      g.rotate(Math.PI/3);
-      g.beginPath(); g.moveTo(0, -19); g.lineTo(0, 19); g.stroke();
-      g.beginPath(); g.moveTo(0, -13); g.lineTo(6, -19); g.stroke();
-      g.beginPath(); g.moveTo(0, -13); g.lineTo(-6, -19); g.stroke();
-    }
-    g.fillStyle = 'rgba(255,255,255,.95)';
-    g.beginPath(); g.arc(0, 0, 3.4, 0, 6.2832); g.fill();
-  })();
+  /* 去掉六角星雪花：只留柔光雪点和实心小雪点 */
 
   function resize(){
     W = fx.clientWidth; H = fx.clientHeight;
@@ -926,31 +982,37 @@ const FX = (() => {
         sw: rand(4, 15) * (0.45 + 0.6 * z),
         sw2: Math.random()*6.28,
         a: rand(.30, .92) * (0.45 + 0.55 * z),
-        star: r > 1.6 && Math.random() < .30,
         windK: rand(.25, 1),               // 每片雪对风的敏感度不同
       });
     }
   }
 
   /* 点第一片雪之后：很多雪从屏幕中心"扑面而来"（由小变大、向外散开） */
+  function newApproachFlake(){
+    const a = Math.random() * 6.2832;
+    const dist = Math.pow(Math.random(), .55) * 1.1;
+    approach.push({
+      ox: Math.cos(a) * dist,
+      oy: Math.sin(a) * dist,
+      z: rand(.02, .14),
+      zt: rand(1.05, 1.45),
+      speed: rand(1.1, 2.0),
+      r: rand(.7, 2.2),
+      ph: Math.random()*6.28,
+      sp: rand(.6, 1.6),
+      sw: rand(2, 9),
+    });
+  }
   function approachBurst(n){
     n = n || 90;
-    for(let i=0;i<n;i++){
-      const a = Math.random() * 6.2832;
-      const dist = Math.pow(Math.random(), .55) * 1.1;
-      approach.push({
-        ox: Math.cos(a) * dist,
-        oy: Math.sin(a) * dist,
-        z: rand(.02, .14),
-        zt: rand(1.05, 1.45),
-        speed: rand(.55, 1.0),
-        r: rand(.7, 2.1),
-        star: Math.random() < .22,
-        ph: Math.random()*6.28,
-        sp: rand(.6, 1.6),
-        sw: rand(2, 9),
-      });
-    }
+    for(let i=0;i<n;i++) newApproachFlake();
+  }
+  /* 连续输出：duration 秒内，每帧按 rate 片/秒 不断生成 */
+  let rushUntil = 0, rushRate = 0, rushAcc = 0;
+  function startRush(seconds, rate){
+    rushUntil = performance.now() + seconds * 1000;
+    rushRate = rate || 260;
+    rushAcc = 0;
   }
 
   /* 指尖拨雪：飞起一把雪屑 */
@@ -983,7 +1045,7 @@ const FX = (() => {
       else if(t < 1.5) g = 1;
       else if(t < 2.9) g = 1 - (t - 1.5) / 1.4;
       else { gustStart = -1; g = 0; }
-      gWind = gustDir * g * 1050;
+      gWind = gustDir * g * 620;
       const p = Math.min(1, t / 2.9);
       gustFront = gustDir > 0 ? -0.30 * W + 1.60 * W * p
                               :  1.30 * W - 1.60 * W * p;
@@ -992,7 +1054,7 @@ const FX = (() => {
 
     /* ---- 雪 ---- */
     snowLevel += (snowTarget - snowLevel) * Math.min(1, dt * 1.2);
-    const want = Math.round(snowLevel * 440);
+    const want = Math.round(snowLevel * 620);
     while(snow.length < want) makeSnow(1);
     if(snow.length > want + 40) snow.splice(0, snow.length - want);
 
@@ -1005,9 +1067,10 @@ const FX = (() => {
       const p = snow[i];
       p.ph += dt * p.sp;
 
-      // 风只作用在"风带"里（约 100px 宽），带外的雪几乎不动
+      // 风只作用在一小团里（半径约 38px 的圆），不是整屏
       const dxf = p.x - gustFront;
-      const band = gustFront ? Math.exp(-(dxf * dxf) / (52 * 52)) : 0;
+      const dyf = p.y - H * 0.46;
+      const band = gustFront ? Math.exp(-(dxf * dxf + dyf * dyf) / (38 * 38)) : 0;
       // 手指附近：只影响指针周围一小片（按距离衰减，不是整条竖带）
       const dpx = p.x - pointer.x, dpy = p.y - pointer.y;
       const nearP = Math.exp(-(dpx * dpx + dpy * dpy) / (95 * 95));
@@ -1044,14 +1107,21 @@ const FX = (() => {
         p.vx = rand(-6, 6); p.vy = p.term;
       }
 
-      const img = p.star ? star : (p.z > .55 ? dot : spec);
-      const s = p.star ? p.r * 8.2 : (p.z > .55 ? p.r * 4.6 : p.r * 3.2);
-      c.globalAlpha = p.a * (p.star ? .9 : .8);
+      const img = p.z > .55 ? dot : spec;
+      const s = p.z > .55 ? p.r * 4.2 : p.r * 3.0;
+      c.globalAlpha = p.a * .8;
       c.drawImage(img, p.x - s/2, p.y - s/2, s, s);
     }
     c.globalAlpha = 1;
 
-    /* ---- 扑面而来的那阵雪（独立阶段）：由远及近，飞过就消失，不转成普通雪 ---- */
+    /* ---- 扑面而来的那阵雪（独立阶段）：连续不断输出，飞过就消失，不转成普通雪 ---- */
+    if(performance.now() < rushUntil){
+      rushAcc += dt * rushRate;
+      while(rushAcc >= 1){
+        newApproachFlake();
+        rushAcc -= 1;
+      }
+    }
     c.globalCompositeOperation = 'source-over';
     for(let i=approach.length-1;i>=0;i--){
       const a = approach[i];
@@ -1061,10 +1131,10 @@ const FX = (() => {
       const x = W * 0.5 + a.ox * W * 0.62 * a.z + Math.sin(a.ph) * a.sw * a.z;
       const y = H * 0.47 + a.oy * H * 0.58 * a.z;
       // 越近越大，同时越来越虚（有点对焦不到的感觉）
-      const s = (a.star ? a.r * 9.0 : a.r * 5.0) * (0.25 + a.z * 1.35);
+      const s = (a.r * 5.0) * (0.25 + a.z * 1.35);
       const fade = a.z > 1.05 ? Math.max(0, (a.zt - a.z) / (a.zt - 1.05)) : 1;
       c.globalAlpha = Math.min(1, .22 + a.z * .85) * fade;
-      c.drawImage(a.star ? star : dot, x - s/2, y - s/2, s, s);
+      c.drawImage(dot, x - s/2, y - s/2, s, s);
     }
     c.globalAlpha = 1;
 
@@ -1188,6 +1258,7 @@ const FX = (() => {
     setPointer(x, y, vx, vy){ pointer.x = x; pointer.y = y; pointer.vx = vx; pointer.vy = vy; },
     clearPointer(){ pointer.x = -999; pointer.y = -999; pointer.vx = 0; pointer.vy = 0; },
     rushIn: approachBurst,
+    startRush,
     crumb,
     burst,
     fireworks(on){ fwOn = on; if(on) fwTimer = 0; },
@@ -1351,9 +1422,10 @@ frame.addEventListener('pointermove', e => {
   const dy = lastPY === null ? 0 : e.clientY - lastPY;
   if(dragging && lastPX !== null) FX.setUserWind(clamp(dx * 45, -1200, 1200));
   FX.setPointer(x, y, dx * 3, dy * 3);
-  // 按住雪地拖动 = 推雪球（一边滚一边把地上的雪带走）
-  if(dragging && onSnow(x, y, r.height)){
-    Ground.moveRoll(x);
+  // 拖动：滚新球 / 拖雪球 / 拖雪人（都交给 Ground 判断）
+  if(dragging){
+    const gy = y - (r.height - Ground.H);
+    Ground.moveDrag(x, gy);
   }
   lastPX = e.clientX; lastPY = e.clientY;
 });
@@ -1363,16 +1435,15 @@ frame.addEventListener('pointerdown', e => {
   if(e.target.closest('#decorate')) return;
   const r = frame.getBoundingClientRect();
   const x = e.clientX - r.left, y = e.clientY - r.top;
-  if(onSnow(x, y, r.height)){
-    Ground.startRoll(x);          // 按在雪地上：开始滚一个雪球
-  } else {
+  const gy = y - (r.height - Ground.H);
+  if(!Ground.startDrag(x, gy)){
     // 空中点一下：只散出几片雪
     FX.crumb(x, y, 4);
   }
 });
-frame.addEventListener('pointerleave', () => { lastPX = null; lastPY = null; dragging = false; Ground.endRoll(); FX.clearPointer(); });
-frame.addEventListener('pointerup', () => { lastPX = null; lastPY = null; dragging = false; Ground.endRoll(); FX.clearPointer(); });
-frame.addEventListener('pointercancel', () => { lastPX = null; lastPY = null; dragging = false; Ground.endRoll(); FX.clearPointer(); });
+frame.addEventListener('pointerleave', () => { lastPX = null; lastPY = null; dragging = false; Ground.endDrag(); FX.clearPointer(); });
+frame.addEventListener('pointerup', () => { lastPX = null; lastPY = null; dragging = false; Ground.endDrag(); FX.clearPointer(); });
+frame.addEventListener('pointercancel', () => { lastPX = null; lastPY = null; dragging = false; Ground.endDrag(); FX.clearPointer(); });
 
 /* ============================================================
    6. 流程
@@ -1403,18 +1474,11 @@ $('#firstFlake').addEventListener('click', () => {
   $('#firstFlake').classList.add('go');
   FX.start();
   FX.snow(0);                   // 先不下普通的雪（两种雪不同时出现）
-  FX.rushIn(180);               // 一大片雪从正中扑面而来
-  // 持续十几秒：每 500ms 再来一浪（每浪 70–110 片）
-  let waves = 0;
-  const rushTimer = setInterval(() => {
-    waves++;
-    FX.rushIn(70 + Math.random() * 40);
-    if(waves >= 24) clearInterval(rushTimer);   // 约 12 秒
-  }, 500);
+  FX.startRush(7, 320);         // 连续 7 秒，每秒 320 片扑面而来
   $('#sky').classList.add('on');
-  setTimeout(() => FX.snow(.35), 12400);   // 扑面而来结束之后，才开始正常下雪
-  setTimeout(() => FX.snow(.7), 12800);
-  setTimeout(startWind, 13400);
+  setTimeout(() => FX.snow(.35), 7200);   // 扑面而来结束之后，才开始正常下雪
+  setTimeout(() => FX.snow(.7), 7600);
+  setTimeout(startWind, 8200);
 });
 
 /* 起风，风把信送来（不再出现那片假的大雪花） */
