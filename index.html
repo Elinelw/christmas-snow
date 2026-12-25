@@ -176,6 +176,15 @@ body[data-stage="5"] #glow,body[data-stage="6"] #glow{opacity:1}
   filter:blur(10px)}
 @keyframes spin{to{transform:rotate(360deg)}}
 
+/* 开头中间那句「下雪啦！」 */
+#letSnow{position:absolute;left:0;right:0;top:50%;z-index:9;
+  text-align:center;font-family:var(--hand);font-size:clamp(40px,13vw,60px);
+  letter-spacing:.08em;color:#eaf7ff;pointer-events:none;
+  text-shadow:0 0 26px rgba(143,230,255,.55),0 4px 18px rgba(0,0,0,.7);
+  transform:translateY(-50%) scale(.94);opacity:0;
+  transition:opacity .8s var(--ease),transform .8s var(--ease)}
+#letSnow.in{opacity:1;transform:translateY(-50%) scale(1)}
+
 /* 卡片出现：从很小变大（不再是横着吹进来） */
 @keyframes cardBlow{
   0%   {opacity:0;transform:translate(-50%,-50%) rotate(-8deg) scale(.06)}
@@ -268,17 +277,13 @@ body[data-stage="5"] #glow,body[data-stage="6"] #glow{opacity:1}
   transition:color .4s}
 #hint.pick{color:var(--cyan)}
 /* 雪地上的小提示：提醒可以堆雪人 */
-#snowHint{position:absolute;left:0;right:0;bottom:calc(9% + env(safe-area-inset-bottom));z-index:11;
+#snowHint{position:absolute;left:0;right:0;bottom:calc(13.5% + env(safe-area-inset-bottom));z-index:11;
   text-align:center;pointer-events:none;opacity:0;transform:translateY(4px);
   transition:opacity .9s var(--ease),transform .9s var(--ease)}
 #snowHint span{display:inline-block;font-family:var(--hand);font-size:clamp(11px,3vw,13px);
   letter-spacing:.05em;color:rgba(223,241,255,.8);padding:3px 12px;border-radius:20px;
   background:rgba(5,10,20,.36);text-shadow:0 1px 8px rgba(0,0,0,.8)}
-body[data-stage="1"] #snowHint,
-body[data-stage="2"] #snowHint,
-body[data-stage="3"] #snowHint{opacity:1;transform:translateY(0)}
-body[data-stage="5"] #snowHint{opacity:1;transform:translateY(0);
-  bottom:calc(19% + env(safe-area-inset-bottom))}
+#snowHint.in{opacity:1;transform:translateY(0)}
 #tray{position:relative;z-index:1;display:grid;
   grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;
   width:100%;max-width:430px;margin:0 auto}
@@ -313,11 +318,14 @@ body[data-stage="5"] #snowHint{opacity:1;transform:translateY(0);
 @keyframes chibiSway{0%,100%{transform:translateY(0) rotate(-1.6deg)}
   50%{transform:translateY(-8px) rotate(1.6deg)}}
 
-#replay{position:absolute;left:50%;bottom:calc(4% + env(safe-area-inset-bottom));
-  transform:translateX(-50%);z-index:18;
-  font-size:11px;letter-spacing:.26em;color:rgba(223,241,255,.34);
-  padding:8px 16px;opacity:0;pointer-events:none;transition:opacity 1s}
-#replay.in{opacity:1;pointer-events:auto}
+#endBtns{position:absolute;left:50%;bottom:calc(4% + env(safe-area-inset-bottom));
+  transform:translateX(-50%);z-index:18;display:flex;gap:10px;
+  opacity:0;pointer-events:none;transition:opacity 1s}
+#endBtns.in{opacity:1;pointer-events:auto}
+.end-btn{font-family:var(--sans);font-size:11px;letter-spacing:.2em;
+  color:rgba(228,242,255,.88);padding:8px 18px;border-radius:20px;
+  background:rgba(8,14,24,.55);border:1px solid rgba(143,230,255,.25);
+  -webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px);cursor:pointer}
 
 @media (prefers-reduced-motion:reduce){
   *{animation-duration:.01ms!important;animation-iteration-count:1!important;
@@ -353,6 +361,7 @@ body[data-stage="5"] #snowHint{opacity:1;transform:translateY(0);
   <div id="grain"></div>
 
   <div id="firstFlake"><img src="assets/sticker_snowflake.svg" alt=""></div>
+  <div id="letSnow">下雪啦！</div>
 
   <div id="cardCover">
     <img class="cf" src="assets/sticker_snowflake.svg" alt="">
@@ -379,7 +388,10 @@ body[data-stage="5"] #snowHint{opacity:1;transform:translateY(0);
   <div id="snowHint"><span>在雪地上按住拖一拖，可以滚雪球、堆雪人</span></div>
 
   <div id="endWord" class="word">Merry Christmas</div>
-  <button id="replay">再 看 一 次</button>
+  <div id="endBtns">
+    <button id="backBtn" class="end-btn">返 回</button>
+    <button id="replay" class="end-btn">再 看 一 次</button>
+  </div>
   <div id="chibiBox"></div>
 </div>
 
@@ -483,8 +495,8 @@ const Snd = (() => {
     });
   }
 
-  /* 风：白噪声 + 低通，起-持-落 */
-  function wind(dur = 3.2){
+  /* 风：白噪声 + 低通，起-持-落；vol 可以调轻 */
+  function wind(dur = 3.2, vol = 1){
     if(!ensure()) return;
     const t = ctx.currentTime;
     const len = Math.floor(ctx.sampleRate * dur);
@@ -503,8 +515,8 @@ const Snd = (() => {
     lp.frequency.linearRampToValueAtTime(180, t + dur*0.95);
     const g = ctx.createGain();
     g.gain.setValueAtTime(0, t);
-    g.gain.linearRampToValueAtTime(.28, t + dur*0.30);
-    g.gain.linearRampToValueAtTime(.05, t + dur*0.75);
+    g.gain.linearRampToValueAtTime(.28 * vol, t + dur*0.30);
+    g.gain.linearRampToValueAtTime(.05 * vol, t + dur*0.75);
     g.gain.linearRampToValueAtTime(0, t + dur*0.98);
     src.connect(lp); lp.connect(g); g.connect(out);
     src.start(t); src.stop(t + dur + .1);
@@ -1520,6 +1532,10 @@ $('#firstFlake').addEventListener('click', () => {
   Snd.ensure();                 // 解锁声音
   setStage(1);
   $('#firstFlake').classList.add('go');
+  const ls = $('#letSnow');
+  ls.classList.add('in');
+  setTimeout(() => ls.classList.remove('in'), 3200);
+  Snd.wind(3.8, .42);           // 开头轻一点的风声，和下雪啦同步
   FX.start();
   FX.snow(0);                   // 先不下普通的雪（两种雪不同时出现）
   FX.startRush(7, 450);         // 连续 7 秒，每秒 320 片扑面而来
@@ -1624,7 +1640,8 @@ function finish(){
   $('#decorate').classList.remove('in');
   setTimeout(() => $('#starGlow').classList.add('lit'), 350);
   setTimeout(() => $('#endWord').classList.add('in'), 1500);
-  setTimeout(() => { $('#replay').classList.add('in'); }, 3200);
+  setTimeout(() => $('#snowHint').classList.add('in'), 2600);
+  setTimeout(() => { $('#endBtns').classList.add('in'); }, 3200);
 
   if(CONFIG.chibi){
     const im = new Image();
@@ -1643,6 +1660,17 @@ function finish(){
 }
 
 $('#replay').addEventListener('click', () => location.reload());
+$('#backBtn').addEventListener('click', () => {
+  // 微信里直接退回聊天；普通浏览器里能退就退，否则回到开头
+  try {
+    if(window.WeixinJSBridge && WeixinJSBridge.call){
+      WeixinJSBridge.call('closeWindow');
+      return;
+    }
+  } catch(e){}
+  if(history.length > 1){ history.back(); return; }
+  location.reload();
+});
 
 /* ============================================================
    7. 启动
