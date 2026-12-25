@@ -178,9 +178,9 @@ body[data-stage="5"] #glow,body[data-stage="6"] #glow{opacity:1}
 
 /* 开头中间那句「下雪啦！」 */
 #letSnow{position:absolute;left:0;right:0;top:50%;z-index:9;
-  text-align:center;font-family:var(--hand);font-size:clamp(40px,13vw,60px);
-  letter-spacing:.08em;color:#eaf7ff;pointer-events:none;
-  text-shadow:0 0 26px rgba(143,230,255,.55),0 4px 18px rgba(0,0,0,.7);
+  text-align:center;font-family:var(--sans);font-size:clamp(20px,6.5vw,30px);
+  letter-spacing:.12em;color:#eaf7ff;pointer-events:none;
+  text-shadow:0 0 18px rgba(143,230,255,.5),0 3px 12px rgba(0,0,0,.7);
   transform:translateY(-50%) scale(.94);opacity:0;
   transition:opacity .8s var(--ease),transform .8s var(--ease)}
 #letSnow.in{opacity:1;transform:translateY(-50%) scale(1)}
@@ -279,7 +279,7 @@ body[data-stage="5"] #glow,body[data-stage="6"] #glow{opacity:1}
 /* 雪地上的小提示：提醒可以堆雪人 */
 #snowHint{position:absolute;left:0;right:0;bottom:calc(13.5% + env(safe-area-inset-bottom));z-index:11;
   text-align:center;pointer-events:none;opacity:0;transform:translateY(4px);
-  transition:opacity .9s var(--ease),transform .9s var(--ease)}
+  transition:opacity .6s var(--ease),transform .6s var(--ease)}
 #snowHint span{display:inline-block;font-family:var(--hand);font-size:clamp(11px,3vw,13px);
   letter-spacing:.05em;color:rgba(223,241,255,.8);padding:3px 12px;border-radius:20px;
   background:rgba(5,10,20,.36);text-shadow:0 1px 8px rgba(0,0,0,.8)}
@@ -318,14 +318,13 @@ body[data-stage="5"] #glow,body[data-stage="6"] #glow{opacity:1}
 @keyframes chibiSway{0%,100%{transform:translateY(0) rotate(-1.6deg)}
   50%{transform:translateY(-8px) rotate(1.6deg)}}
 
-#endBtns{position:absolute;left:50%;bottom:calc(4% + env(safe-area-inset-bottom));
-  transform:translateX(-50%);z-index:18;display:flex;gap:10px;
+#replay{position:absolute;right:14px;top:calc(14px + env(safe-area-inset-top));
+  z-index:18;font-family:var(--sans);font-size:11px;letter-spacing:.12em;
+  color:rgba(228,242,255,.85);padding:7px 13px;border-radius:18px;
+  background:rgba(8,14,24,.42);border:1px solid rgba(143,230,255,.22);
+  -webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px);cursor:pointer;
   opacity:0;pointer-events:none;transition:opacity 1s}
-#endBtns.in{opacity:1;pointer-events:auto}
-.end-btn{font-family:var(--sans);font-size:11px;letter-spacing:.2em;
-  color:rgba(228,242,255,.88);padding:8px 18px;border-radius:20px;
-  background:rgba(8,14,24,.55);border:1px solid rgba(143,230,255,.25);
-  -webkit-backdrop-filter:blur(3px);backdrop-filter:blur(3px);cursor:pointer}
+#replay.in{opacity:1;pointer-events:auto}
 
 @media (prefers-reduced-motion:reduce){
   *{animation-duration:.01ms!important;animation-iteration-count:1!important;
@@ -388,10 +387,7 @@ body[data-stage="5"] #glow,body[data-stage="6"] #glow{opacity:1}
   <div id="snowHint"><span>在雪地上按住拖一拖，可以滚雪球、堆雪人</span></div>
 
   <div id="endWord" class="word">Merry Christmas</div>
-  <div id="endBtns">
-    <button id="backBtn" class="end-btn">返 回</button>
-    <button id="replay" class="end-btn">再 看 一 次</button>
-  </div>
+  <button id="replay">再看一次</button>
   <div id="chibiBox"></div>
 </div>
 
@@ -522,6 +518,40 @@ const Snd = (() => {
     src.start(t); src.stop(t + dur + .1);
   }
 
+  /* 开头持续的风：长时间白噪音，缓慢起伏，音量轻 */
+  function breeze(dur = 7.4, vol = 1){
+    if(!ensure()) return;
+    const t = ctx.currentTime;
+    const len = Math.floor(ctx.sampleRate * dur);
+    const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const d = buf.getChannelData(0);
+    let last = 0;
+    for(let i=0;i<len;i++){
+      const w = Math.random()*2 - 1;
+      last = last*0.997 + w*0.075;
+      d[i] = last * 1.5;
+    }
+    const src = ctx.createBufferSource(); src.buffer = buf;
+    const hp = ctx.createBiquadFilter(); hp.type='highpass'; hp.frequency.value=80;
+    const lp = ctx.createBiquadFilter(); lp.type='lowpass';
+    lp.frequency.setValueAtTime(380, t);
+    lp.frequency.linearRampToValueAtTime(820, t + dur*0.45);
+    lp.frequency.linearRampToValueAtTime(420, t + dur);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(.16 * vol, t + 1.2);
+    g.gain.linearRampToValueAtTime(.10 * vol, t + dur*0.55);
+    g.gain.linearRampToValueAtTime(.16 * vol, t + dur - 1.5);
+    g.gain.linearRampToValueAtTime(0, t + dur);
+    // 缓慢的呼吸起伏，听起来像雪地里的风
+    const lfo = ctx.createOscillator(); lfo.type='sine'; lfo.frequency.value = .16;
+    const lg = ctx.createGain(); lg.gain.value = .045 * vol;
+    lfo.connect(lg); lg.connect(g.gain);
+    lfo.start(t); lfo.stop(t + dur + .1);
+    src.connect(hp); hp.connect(lp); lp.connect(g); g.connect(out);
+    src.start(t); src.stop(t + dur + .1);
+  }
+
   function ding(){
     if(!ensure()) return;
     const t0 = ctx.currentTime + .02;
@@ -577,7 +607,7 @@ const Snd = (() => {
       if(step % SONG.length === 0) nextT += BEAT * 1.6;
     }
   }
-  return { ensure, ding, wind, startMusic };
+  return { ensure, ding, wind, breeze, startMusic };
 })();
 
 /* ============================================================
@@ -1535,7 +1565,7 @@ $('#firstFlake').addEventListener('click', () => {
   const ls = $('#letSnow');
   ls.classList.add('in');
   setTimeout(() => ls.classList.remove('in'), 3200);
-  Snd.wind(3.8, .42);           // 开头轻一点的风声，和下雪啦同步
+  Snd.breeze(7.6, .8);          // 开头持续的风声（轻，持续整个扑面而来的雪）
   FX.start();
   FX.snow(0);                   // 先不下普通的雪（两种雪不同时出现）
   FX.startRush(7, 450);         // 连续 7 秒，每秒 320 片扑面而来
@@ -1641,7 +1671,8 @@ function finish(){
   setTimeout(() => $('#starGlow').classList.add('lit'), 350);
   setTimeout(() => $('#endWord').classList.add('in'), 1500);
   setTimeout(() => $('#snowHint').classList.add('in'), 2600);
-  setTimeout(() => { $('#endBtns').classList.add('in'); }, 3200);
+  setTimeout(() => $('#snowHint').classList.remove('in'), 5600);
+  setTimeout(() => { $('#replay').classList.add('in'); }, 3200);
 
   if(CONFIG.chibi){
     const im = new Image();
@@ -1660,17 +1691,6 @@ function finish(){
 }
 
 $('#replay').addEventListener('click', () => location.reload());
-$('#backBtn').addEventListener('click', () => {
-  // 微信里直接退回聊天；普通浏览器里能退就退，否则回到开头
-  try {
-    if(window.WeixinJSBridge && WeixinJSBridge.call){
-      WeixinJSBridge.call('closeWindow');
-      return;
-    }
-  } catch(e){}
-  if(history.length > 1){ history.back(); return; }
-  location.reload();
-});
 
 /* ============================================================
    7. 启动
