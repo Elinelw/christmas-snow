@@ -178,7 +178,7 @@ body[data-stage="5"] #glow,body[data-stage="6"] #glow{opacity:1}
 
 /* 开头中间那句「下雪啦！」 */
 #letSnow{position:absolute;left:0;right:0;top:50%;z-index:9;
-  text-align:center;font-family:"Kaiti SC","STKaiti","KaiTi","Kaiti TC","SimKai",serif;
+  text-align:center;font-family:var(--hand);
   font-size:clamp(16px,5vw,24px);letter-spacing:.12em;color:var(--gold);pointer-events:none;
   text-shadow:0 0 18px rgba(232,201,140,.5),0 3px 12px rgba(0,0,0,.7);
   transform:translateY(-50%) scale(.94);opacity:0;
@@ -276,6 +276,7 @@ body[data-stage="5"] #glow,body[data-stage="6"] #glow{opacity:1}
   box-shadow:0 0 0 1px rgba(143,230,255,.10);
   transition:color .4s}
 #hint.pick{color:var(--cyan)}
+#hint.off{display:none}
 /* 雪地上的小提示：提醒可以堆雪人 */
 #snowHint{position:absolute;left:0;right:0;bottom:calc(13.5% + env(safe-area-inset-bottom));z-index:11;
   text-align:center;pointer-events:none;opacity:0;transform:translateY(4px);
@@ -1386,8 +1387,11 @@ function pick(key){
   holding = (holding === key) ? null : key;
   $$('.tray-item').forEach(el => el.classList.toggle('on', el.dataset.key === holding));
   const hint = $('#hint');
-  if(holding){ hint.textContent = CONFIG.hintPick; hint.classList.add('pick'); }
-  else { hint.textContent = CONFIG.hintDecorate; hint.classList.remove('pick'); }
+  if(placed.size === 0){
+    hint.classList.remove('off');
+    if(holding){ hint.textContent = CONFIG.hintPick; hint.classList.add('pick'); }
+    else { hint.textContent = CONFIG.hintDecorate; hint.classList.remove('pick'); }
+  }
 }
 
 let LOCK = false;
@@ -1422,8 +1426,8 @@ function placeAt(clientX, clientY){
     el.classList.remove('on');
     if(placed.has(el.dataset.key)) el.classList.add('done');
   });
-  $('#hint').textContent = CONFIG.hintDecorate;
-  $('#hint').classList.remove('pick');
+  // 只在第一次挂挂件时给指引，挂上第一件后就收起
+  $('#hint').classList.add('off');
 
   applyEffect(d.effect, r.left + fx_*r.width, r.top + fy_*r.height);
 
@@ -1660,6 +1664,7 @@ $('#cardBottom').addEventListener('click', e => {
 
 function toDecorate(){
   $('#decorate').classList.add('in');
+  $('#hint').classList.remove('off','pick');
   $('#hint').textContent = CONFIG.hintDecorate;
 }
 
