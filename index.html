@@ -1,4 +1,4 @@
-﻿<!DOCTYPE html>
+<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
@@ -83,7 +83,7 @@ body[data-stage="5"] #glow,body[data-stage="6"] #glow{opacity:1}
 @keyframes treeBreath{0%,100%{transform:scale(1)}50%{transform:scale(1.008)}}
 #treeSnow{
   opacity:0;
-  transition:opacity 2.2s var(--ease),-webkit-mask-position 4.5s var(--ease),mask-position 4.5s var(--ease);
+  transition:opacity 2.2s var(--ease),-webkit-mask-position 15s linear,mask-position 15s linear;
   /* 遮罩上半透明、下半渐隐；配合 mask-position 从 +100% 移到 0，积雪从树顶往下盖 */
   -webkit-mask-image:linear-gradient(to bottom,#000 0 52%,rgba(0,0,0,0) 64%);
           mask-image:linear-gradient(to bottom,#000 0 52%,rgba(0,0,0,0) 64%);
@@ -187,7 +187,7 @@ body[data-stage="5"] #glow,body[data-stage="6"] #glow{opacity:1}
 #cardCover::before{content:"";position:absolute;inset:9px;border:1px solid rgba(160,130,85,.28);
   border-radius:4px;pointer-events:none}
 #cardCover.in{opacity:1;transform:translate(-50%,-50%) scale(1);pointer-events:auto}
-#cardCover.blow{animation:cardBlow 1.9s cubic-bezier(.16,.68,.24,1) both}
+#cardCover.blow{animation:cardBlow 4.5s cubic-bezier(.2,.6,.3,1) both}
 #cardCover.out{opacity:0;transform:translate(-50%,-50%) scale(1.06);pointer-events:none}
 #cardCover .cf{width:34px;opacity:.9;filter:brightness(0) opacity(.4)}
 #cardCover .ct{font-family:var(--serif);font-size:14px;letter-spacing:.42em;color:#6b5636}
@@ -965,7 +965,7 @@ const FX = (() => {
   function makeSnow(n){
     for(let i=0;i<n;i++){
       const z = Math.pow(Math.random(), .7);      // 景深：大多数在中远，少数很近
-      const r = rand(.7, 3.0) * (0.45 + 0.85 * z);
+      const r = rand(.55, 2.4) * (0.45 + 0.85 * z);
       const term = rand(26, 66) * (0.40 + 1.0 * z);
       snow.push({
         x: Math.random()*W,
@@ -995,7 +995,7 @@ const FX = (() => {
       z: rand(.02, .14),
       zt: rand(1.05, 1.45),
       speed: rand(1.1, 2.0),
-      r: rand(.8, 2.6),
+      r: rand(.7, 2.2),
       ph: Math.random()*6.28,
       sp: rand(.6, 1.6),
       sw: rand(2, 9),
