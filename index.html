@@ -211,9 +211,9 @@ body[data-stage="5"] #glow,body[data-stage="6"] #glow{opacity:1}
   cursor:pointer;position:relative;overflow:hidden}
 .page.top::after{content:"";position:absolute;left:0;right:0;bottom:0;height:1px;
   background:linear-gradient(to right,transparent,rgba(160,130,85,.35),transparent)}
-.card-title{font-family:var(--serif);font-size:12px;letter-spacing:.4em;
+.card-title{font-family:var(--serif);font-size:12px;letter-spacing:.22em;
   color:rgba(120,96,62,.85);text-align:center;font-weight:400;margin-bottom:14px}
-.cline{font-family:var(--serif);font-size:14px;line-height:1.95;letter-spacing:.04em;
+.cline{font-family:var(--serif);font-size:13.5px;line-height:1.9;letter-spacing:.02em;
   text-align:center;color:#463a2a;opacity:0;transform:translateY(6px);
   transition:opacity .9s var(--ease),transform .9s var(--ease)}
 .cline.in{opacity:1;transform:translateY(0)}
@@ -356,13 +356,19 @@ body[data-stage="5"] #glow,body[data-stage="6"] #glow{opacity:1}
    可改的地方都在这里
    ============================================================ */
 const CONFIG = {
-  // 贺卡上的话（★ 这是我占位用的，换成你自己的）
-  cardTitle: '给 你 的',
+  // 贺卡上的话
+  cardTitle: 'To 钟张悦',
   cardLines: [
-    '今年想送你一场雪。',
-    '冷一点，亮一点，落得慢一点。',
-    '会有一张卡片落在你面前，',
-    '卡片上的树，会替我陪你过节。',
+    '圣诞快乐！',
+    '在童话里，圣诞节有一场大雪',
+    '似乎是理所应当的。',
+    '可重庆、海口难遇，杭州前几天的雪，',
+    '我们也不巧错过了。',
+    '',
+    '所以，我想造一场赛博的大雪，',
+    '在没有雪的地方，',
+    '营造一点想象中的圣诞节氛围。',
+    '在圣诞节的这天，一起看一场雪吧——',
   ],
 
   // 她手绘的圣诞树（★ 换成你画的图，路径写这里）
@@ -1459,7 +1465,7 @@ function buildLines(){
   CONFIG.cardLines.forEach(line => {
     const d = document.createElement('div');
     d.className = 'cline';
-    d.textContent = line;
+    d.textContent = line || '\u00A0';   // 空行留个断行
     box.appendChild(d);
   });
 }
@@ -1508,7 +1514,7 @@ $('#cardCover').addEventListener('click', () => {
   $('#cardCover').classList.add('out');
   setTimeout(() => {
     $('#cardPages').classList.add('in');
-    $$('.cline').forEach((el, i) => setTimeout(() => el.classList.add('in'), 260 + i*560));
+    $$('.cline').forEach((el, i) => setTimeout(() => el.classList.add('in'), 260 + i*360));
   }, 200);
 });
 
