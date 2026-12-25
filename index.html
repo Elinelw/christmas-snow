@@ -178,11 +178,11 @@ body[data-stage="5"] #glow,body[data-stage="6"] #glow{opacity:1}
 
 /* 开头中间那句「下雪啦！」 */
 #letSnow{position:absolute;left:0;right:0;top:50%;z-index:9;
-  text-align:center;font-family:var(--sans);font-size:clamp(20px,6.5vw,30px);
-  letter-spacing:.12em;color:#eaf7ff;pointer-events:none;
-  text-shadow:0 0 18px rgba(143,230,255,.5),0 3px 12px rgba(0,0,0,.7);
+  text-align:center;font-family:"Kaiti SC","STKaiti","KaiTi","Kaiti TC","SimKai",serif;
+  font-size:clamp(16px,5vw,24px);letter-spacing:.12em;color:var(--gold);pointer-events:none;
+  text-shadow:0 0 18px rgba(232,201,140,.5),0 3px 12px rgba(0,0,0,.7);
   transform:translateY(-50%) scale(.94);opacity:0;
-  transition:opacity .8s var(--ease),transform .8s var(--ease)}
+  transition:opacity .45s var(--ease),transform .45s var(--ease)}
 #letSnow.in{opacity:1;transform:translateY(-50%) scale(1)}
 
 /* 卡片出现：从很小变大（不再是横着吹进来） */
@@ -1564,7 +1564,7 @@ $('#firstFlake').addEventListener('click', () => {
   $('#firstFlake').classList.add('go');
   const ls = $('#letSnow');
   ls.classList.add('in');
-  setTimeout(() => ls.classList.remove('in'), 3200);
+  setTimeout(() => ls.classList.remove('in'), 1300);
   Snd.breeze(7.6, .8);          // 开头持续的风声（轻，持续整个扑面而来的雪）
   FX.start();
   FX.snow(0);                   // 先不下普通的雪（两种雪不同时出现）
